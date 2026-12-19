@@ -152,13 +152,36 @@ export class Chart {
   _time(x) { return this.opts.axis === 't' ? tToTime(x) : x; }
 
   /** data: [{x, y}] where x is ISO date / T / month ISO; y may be null (gap). */
-  line(data, { label, color, width = 2, style = 0, fmt, visibleInLegend = true, priceLine = false, lastValue = true, step = false } = {}) {
+  /**
+   * breakGaps: the library joins points across missing values, which draws
+   * prices that do not exist (e.g. an unquoted curve month). With breakGaps
+   * the main series keeps points/tooltip but no line, and each run of
+   * consecutive values is drawn as its own segment.
+   */
+  line(data, { label, color, width = 2, style = 0, fmt, visibleInLegend = true, priceLine = false, lastValue = true, step = false, breakGaps = false } = {}) {
+    const hasGap = breakGaps && data.some((d, i) => i > 0 && i < data.length - 1 && d.y == null
+      && data.slice(0, i).some(x => x.y != null) && data.slice(i + 1).some(x => x.y != null));
     const api = this.chart.addLineSeries({
       color, lineWidth: width, lineStyle: style, priceLineVisible: priceLine, lastValueVisible: lastValue,
       crosshairMarkerRadius: 3, lineType: step ? 1 : 0, priceFormat: { type: 'custom', formatter: v => this.fmtPrice(v) },
+      ...(hasGap ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2 } : {}),
     });
     const entry = this._register(api, { label, color, fmt, kind: 'line', visibleInLegend });
     this.setLine(entry, data);
+    if (hasGap) {
+      let seg = [];
+      const flush = () => {
+        if (seg.length > 1) {
+          const s = this.chart.addLineSeries({ color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: false,
+            crosshairMarkerVisible: false, lineType: step ? 1 : 0, priceFormat: { type: 'custom', formatter: v => this.fmtPrice(v) } });
+          s.setData(seg.map(d => ({ time: this._time(d.x), value: d.y })));
+          (entry.segments = entry.segments || []).push(s);
+        }
+        seg = [];
+      };
+      data.forEach(d => { if (d.y == null || !Number.isFinite(d.y)) flush(); else seg.push(d); });
+      flush();
+    }
     return entry;
   }
 
@@ -298,7 +321,7 @@ export class Chart {
     this.tip.style.top = '8px';
   }
 
-  toggle(entry, visible) { entry.hidden = !visible; entry.api.applyOptions({ visible }); }
+  toggle(entry, visible) { entry.hidden = !visible; entry.api.applyOptions({ visible }); (entry.segments || []).forEach(x => x.applyOptions({ visible })); }
   remove(entry) { this.chart.removeSeries(entry.api); this.series = this.series.filter(s => s !== entry); }
   destroy() {
     if (this._outside) document.removeEventListener('pointerdown', this._outside);

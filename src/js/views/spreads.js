@@ -4,7 +4,7 @@
 
 import { MONTHS, makeTicker } from '../lib/calendar.js?v=b09a9c5d5a';
 import { spreadScanner, structureAnalysis, structureLegs } from '../lib/compute.js?v=ec32e659e3';
-import { COLORS, Chart, timeToT } from '../ui/charts.js?v=411f859bd3';
+import { COLORS, Chart, timeToT } from '../ui/charts.js?v=1e0f4038e0';
 import { bindControls, esc, panel, segmented, select } from '../ui/dom.js?v=dfacef2177';
 import * as F from '../ui/format.js?v=d7252d9aa7';
 
@@ -112,7 +112,9 @@ export default {
     chart.priceLine(main, 0, { color: COLORS.ref, style: 0 });
     const byT = new Map(cur.map(p => [p.t, p]));
     chart.extraTip = k => { const p = byT.get(timeToT(Number(k))); return p ? `<div class="tip-row"><i></i><span>${year} date</span><b>${F.date(p.date)}</b></div>` : ''; };
-    if (cur.length) chart.setRange(tMax, 0); else chart.fit();
+    // Open on the window where prior years exist; scroll/zoom out for the rest.
+    const bandStart = band.length ? band[0].t : tMax;
+    if (cur.length) chart.setRange(Math.min(tMax, Math.max(bandStart, 60)), 0); else chart.fit();
     document.getElementById('sp-legend').innerHTML = `<span><i style="background:${COLORS.spread}"></i>${year}${cur.length ? '' : ' (no data yet)'}</span>
       <span><i class="box" style="background:rgba(148,163,184,0.22)"></i>Prior-year interquartile · range</span><span style="color:${COLORS.median}"><i class="dash"></i><span class="dim">Median</span></span>`;
   },

@@ -4,7 +4,7 @@
 import { addDays } from '../lib/calendar.js?v=b09a9c5d5a';
 import { eurMwhToUsdMmbtu } from '../lib/market.js?v=1af9f5e351';
 import { curveStrips, indexAtOrBefore, promptPremiumHistory } from '../lib/compute.js?v=ec32e659e3';
-import { COLORS, Chart, syncCharts } from '../ui/charts.js?v=411f859bd3';
+import { COLORS, Chart, syncCharts } from '../ui/charts.js?v=1e0f4038e0';
 import { bindControls, esc, panel, segmented } from '../ui/dom.js?v=dfacef2177';
 import * as F from '../ui/format.js?v=d7252d9aa7';
 
@@ -47,7 +47,7 @@ export default {
 
     root.innerHTML = `
       <div class="view-h"><div><h1>${esc(market.meta.name)} forward curve</h1>
-      <p>Closes on ${F.date(asOf)} against ${F.date(cmpDate)}. ${quoted.length} of ${now.length} months quoted${missing.length ? ` — unquoted months are left as gaps, not interpolated` : ''}.</p></div>
+      <p>Closes on ${F.date(asOf)} against ${F.date(cmpDate)}. ${quoted.length} of ${now.length} months quoted${missing.length ? ` — unquoted months are left as gaps, not interpolated` : ''}.${quoted.length && quoted.length < now.length / 2 ? ` <span class="warn">Sparse curve:</span> the data source quotes only ${quoted.map(q => q.label).join(', ')}; the chart shows that span.` : ''}</p></div>
       <div class="panel-c">${controls}</div></div>
       <div class="grid">
         ${panel({ id: 'cv-main', cls: 's8', title: 'Curve and change by contract', sub: `${esc(unitMeta.unit)}. Lower pane: change in each contract since the comparison date (same contract, not same tenor).`,
@@ -74,13 +74,20 @@ export default {
     document.getElementById('cv-date').addEventListener('change', e => { if (e.target.value) go({ d: e.target.value, cmp: '' }); });
   },
 
-  renderCurve(ctx, market, now, then, m, asOf, cmpDate) {
+  renderCurve(ctx, market, nowAll, then, m, asOf, cmpDate) {
+    // Plot only the span from the first to the last month quoted on either
+    // date: trailing/leading unquoted months otherwise leave most of a sparse
+    // curve (e.g. TTF, where Yahoo lists few months) as empty axis.
+    const has = s => s.price != null || then.get(s.ticker) != null;
+    const i0 = nowAll.findIndex(has);
+    const i1 = nowAll.length - 1 - [...nowAll].reverse().findIndex(has);
+    const now = i0 >= 0 ? nowAll.slice(i0, i1 + 1) : nowAll;
     const a = ctx.charts.add(new Chart(document.getElementById('cv-chart'), { axis: 'month', priceDp: m.dp, rightOffset: 1 }));
     const b = ctx.charts.add(new Chart(document.getElementById('cv-chg'), { axis: 'month', priceDp: m.dp, rightOffset: 1 }));
     const fmt = v => F.price(v, m);
     const color = market.key === 'TTF' ? COLORS.ttf : COLORS.hh;
-    a.line(now.map(s => ({ x: s.delivery, y: then.get(s.ticker) ?? null })), { label: F.date(cmpDate), color: COLORS.ref, width: 1.5, style: 2, fmt, lastValue: false });
-    const main = a.line(now.map(s => ({ x: s.delivery, y: s.price })), { label: F.date(asOf), color, width: 2, fmt });
+    a.line(now.map(s => ({ x: s.delivery, y: then.get(s.ticker) ?? null })), { label: F.date(cmpDate), color: COLORS.ref, width: 1.5, style: 2, fmt, lastValue: false, breakGaps: true });
+    const main = a.line(now.map(s => ({ x: s.delivery, y: s.price })), { label: F.date(asOf), color, width: 2, fmt, breakGaps: true });
     main.api.applyOptions({ pointMarkersVisible: true, pointMarkersRadius: 2 });
     a.extraTip = key => {
       const s = now.find(x => x.delivery === key);

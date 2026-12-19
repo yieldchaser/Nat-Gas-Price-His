@@ -3,7 +3,7 @@
 
 import { MONTHS, addBusinessDays, bdBetween, makeTicker, parseTicker } from '../lib/calendar.js?v=b09a9c5d5a';
 import { contractContext, lifecycleBand } from '../lib/compute.js?v=ec32e659e3';
-import { COLORS, Chart, timeToT } from '../ui/charts.js?v=411f859bd3';
+import { COLORS, Chart, timeToT } from '../ui/charts.js?v=1e0f4038e0';
 import { bindControls, esc, panel, segmented, select } from '../ui/dom.js?v=dfacef2177';
 import * as F from '../ui/format.js?v=d7252d9aa7';
 
@@ -43,6 +43,7 @@ export default {
       `<label class="ctl"><span class="ctl-label">Ticker</span><input type="text" id="ct-jump" size="7" placeholder="${esc(ticker)}" aria-label="Jump to ticker"></label>`,
       segmented('axis', [{ value: 't', label: 'Weekdays to expiry' }, { value: 'date', label: 'Calendar date' }], axis),
       segmented('band', BANDS, bandSel, { label: 'History' }),
+      segmented('span', [{ value: 'cmp', label: 'Comparable window', title: 'Period where prior-year contracts have prices (about the last 2 years of each contract)' }, { value: 'full', label: 'Full life', title: 'Every recorded price of this contract, including early thin trading with no prior-year comparison' }], params.span === 'full' ? 'full' : 'cmp'),
     ].join('');
 
     root.innerHTML = `
@@ -63,6 +64,7 @@ export default {
       </div>`;
 
     this.live = !!(ctx.state && ctx.state.live);
+    this.fullLife = params.span === 'full';
     const ctxStats = contractContext(market, ticker);
     const band = lifecycleBand(market, c.month, c.year, bandYears);
     this.renderChart(ctx, market, c, band, axis, overlayYears);
@@ -82,8 +84,9 @@ export default {
         go({ c: target.ticker, cmp: '' });
       },
       year: v => go({ c: makeTicker(market.prefix, Number(v), c.month), cmp: '' }),
-      axis: v => go({ axis: v, cmp: overlayYears.join(',') }),
-      band: v => go({ band: v, cmp: overlayYears.join(',') }),
+      axis: v => go({ axis: v, cmp: overlayYears.join(','), span: params.span }),
+      band: v => go({ band: v, cmp: overlayYears.join(','), span: params.span }),
+      span: v => go({ span: v === 'full' ? 'full' : '', cmp: overlayYears.join(','), band: bandSel }),
     });
     const jump = document.getElementById('ct-jump');
     jump.addEventListener('keydown', e => {
@@ -135,7 +138,10 @@ export default {
         return d ? `<div class="tip-row"><i></i><span>${c.ticker} date</span><b>${F.date(d.date)}</b></div>` : '';
       };
     }
-    chart.setRange(xOf(tMax), xOf(0));
+    // Default to the window where prior years exist (older archive contracts
+    // keep only their last ~519 sessions); 'Full life' shows everything.
+    const bandStart = rows.length ? Math.max(...rows.map(r => r.t)) : tMax;
+    chart.setRange(xOf(this.fullLife ? tMax : Math.min(tMax, bandStart)), xOf(0));
     document.getElementById('ct-legend').innerHTML = `
       <span><i style="background:${market.key === 'TTF' ? COLORS.ttf : COLORS.white}"></i>${esc(c.ticker)}</span>
       <span><i class="box" style="background:rgba(148,163,184,0.22)"></i>Prior-year interquartile · range (${band.years.length} contracts${band.years.length ? `, ${Math.min(...band.years)}–${Math.max(...band.years)}` : ''})</span>

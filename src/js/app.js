@@ -4,16 +4,16 @@
 import { FxSeries, Market, decodeSpot } from './lib/market.js?v=1af9f5e351';
 import { marketSignals } from './lib/compute.js?v=ec32e659e3';
 import { priceState } from './lib/session.js?v=e000f268af';
-import { ChartRegistry } from './ui/charts.js?v=411f859bd3';
+import { ChartRegistry } from './ui/charts.js?v=1e0f4038e0';
 import { esc } from './ui/dom.js?v=dfacef2177';
 import * as F from './ui/format.js?v=d7252d9aa7';
 
-import overview from './views/overview.js?v=85c6454bae';
-import contracts from './views/contracts.js?v=9559e5fe10';
-import curve from './views/curve.js?v=7164deb35f';
-import spreads from './views/spreads.js?v=6afaef8bf9';
-import seasonality from './views/seasonality.js?v=e9d2a68004';
-import settlements from './views/settlements.js?v=dfe89496b4';
+import overview from './views/overview.js?v=6f0b3f4f9c';
+import contracts from './views/contracts.js?v=5541c4c45d';
+import curve from './views/curve.js?v=c3923e5384';
+import spreads from './views/spreads.js?v=aab20a3baa';
+import seasonality from './views/seasonality.js?v=161ac6fba1';
+import settlements from './views/settlements.js?v=386dc52886';
 
 const VIEWS = [overview, contracts, curve, spreads, seasonality, settlements];
 const byId = Object.fromEntries(VIEWS.map(v => [v.id, v]));

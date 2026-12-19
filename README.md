@@ -107,5 +107,7 @@ tests/                     test_pipeline.py, js/*.test.mjs, fixtures/expiries.js
 
 - Prices come from Yahoo Finance daily closes; the latest point of an active contract can be an intraday value until the session settles.
 - TGJ26–TGN26 (Apr–Jul 2026 TTF) were completed from Barchart data after the automated feed lost them; see `data/imports/PROVENANCE.md`.
-- Yahoo lists only a handful of TTF forward months, so the TTF curve is sparse.
+- Yahoo lists only a handful of TTF forward months. The feed also asks ICE's public delayed-data endpoint for the full ICE Endex TTF strip and adds months Yahoo lacks — but only after ICE matches Yahoo within 3% on every month both quote that day; otherwise nothing from ICE is used. The endpoint is undocumented, so if it changes the curve simply falls back to Yahoo's months. Curve charts plot only the quoted span and break the line at unquoted months.
+- Older contracts in the archive hold only their last ~519 sessions, so lifecycle charts open on that comparable window; 'Full life' shows the earlier, thinly traded period of newer contracts, for which no prior-year band exists.
+- JKM (Platts) is not integrated: no free, documented source of JKM futures prices was reachable or verifiable.
 - EIA spot is published weekly and lags futures by several days.
