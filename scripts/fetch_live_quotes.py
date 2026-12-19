@@ -100,59 +100,6 @@ def update_fx(recent):
                    'src': ''.join(src[d] for d in dates)}, f, separators=(',', ':'))
 
 
-# ── ICE Endex TTF strip (fills months Yahoo does not list) ──────────────
-# Yahoo lists only a handful of NYMEX TTF months. ICE publishes delayed
-# quotes for every listed ICE Endex TTF month (the same series as this
-# archive: Barchart's TG data matches it 519/519 days). The endpoint is
-# undocumented (community-known productId 4331 / hubId 7979), so it is used
-# defensively: nothing is kept unless the response parses as expected AND
-# ICE agrees with Yahoo within 3% on at least 2 months both quote that day.
-ICE_TTF_URL = ('https://www.ice.com/marketdata/DelayedMarkets.shtml'
-               '?getContractsAsJson=&productId=4331&hubId=7979')
-MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-
-def _ice_strip_to_yahoo(strip):
-    """'Jan27' / 'Jan 27' / 'Jan-27' -> 'TTFF27.NYM' (None if unrecognised)."""
-    import re
-    m = re.match(r'^\s*([A-Za-z]{3})[\s\-]?(\d{2})\s*$', str(strip or ''))
-    if not m or m.group(1).title() not in MONTH_ABBR:
-        return None
-    return f"TTF{CODES[MONTH_ABBR.index(m.group(1).title())]}{m.group(2)}.NYM"
-
-
-def ice_ttf_points(yahoo_quotes, today):
-    """{yahoo_ticker: price} for TTF months from ICE, validated against Yahoo."""
-    try:
-        req = urllib.request.Request(ICE_TTF_URL, headers={'User-Agent': 'Mozilla/5.0 (compatible; nat-gas-feed/2.0)',
-                                                           'Accept': 'application/json'})
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            rows = json.loads(resp.read().decode('utf-8'))
-    except Exception as exc:
-        print(f'ICE TTF: unavailable ({exc})')
-        return {}
-    if not isinstance(rows, list):
-        print('ICE TTF: unexpected response shape; ignored')
-        return {}
-    ice = {}
-    for r in rows:
-        if not isinstance(r, dict):
-            continue
-        t = _ice_strip_to_yahoo(r.get('marketStrip'))
-        px = r.get('lastPrice')
-        if t and isinstance(px, (int, float)) and 1 < px < 1000:
-            ice[t] = round(float(px), 4)
-    common = [t for t in ice if t in yahoo_quotes and yahoo_quotes[t] and yahoo_quotes[t][-1]['date'] == today]
-    agree = [t for t in common if abs(ice[t] / yahoo_quotes[t][-1]['p'] - 1) <= 0.03]
-    if len(common) < 2 or len(agree) < len(common):
-        print(f'ICE TTF: {len(ice)} months parsed but cross-check failed '
-              f'({len(agree)}/{len(common)} of the months Yahoo also quotes today agree within 3%); ignored')
-        return {}
-    extra = {t: p for t, p in ice.items() if t not in yahoo_quotes}
-    print(f'ICE TTF: validated on {len(common)} months; adding {len(extra)} months Yahoo lacks')
-    return extra
-
-
 def fetch_range(ticker):
     """Short window for archived contracts, full history for unarchived ones."""
     t = internal_ticker(ticker)
@@ -181,16 +128,6 @@ def main():
         for ticker, pts in pool.map(lambda a: fetch(*a), map(fetch_range, tickers)):
             if pts:
                 quotes[ticker] = pts
-    # Months Yahoo lacks: one point per day from ICE (archive accumulates history).
-    today_iso = now.strftime('%Y-%m-%d')
-    for t, px in ice_ttf_points(quotes, today_iso).items():
-        prev = []
-        try:
-            with open(OUT, encoding='utf-8') as f:
-                prev = [p for p in json.load(f).get('quotes', {}).get(t, []) if p.get('date') != today_iso]
-        except (OSError, ValueError):
-            pass
-        quotes[t] = (prev + [{'d': len(prev) + 1, 'p': px, 'date': today_iso, 'src': 'ICE'}])[-70:]
     if len(quotes) < 10:
         # Do not overwrite a good feed with a failed sweep.
         raise SystemExit(f'Only {len(quotes)} tickers fetched; keeping previous feed')
